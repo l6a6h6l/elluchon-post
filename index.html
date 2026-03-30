@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cómo construí un chatbot RAG para mi equipo de monitoreo</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;600;700;800&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0a;
+    --surface: #111111;
+    --surface2: #1a1a1a;
+    --border: #222222;
+    --accent: #ff3d00;
+    --accent2: #ffcc00;
+    --accent3: #00e5ff;
+    --text: #f0f0f0;
+    --muted: #666666;
+    --code-bg: #0d1117;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    line-height: 1.7;
+    overflow-x: hidden;
+  }
+
+  /* HERO */
+  .hero {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 80px 60px;
+    position: relative;
+    overflow: hidden;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .hero::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: 
+      radial-gradient(ellipse 60% 50% at 80% 50%, rgba(255,61,0,0.12) 0%, transparent 60%),
+      radial-gradient(ellipse 40% 40% at 20% 80%, rgba(0,229,255,0.07) 0%, transparent 60%);
+    pointer-events: none;
+  }
+
+  .hero-grid {
+    position: absolute;
+    inset: 0;
+    background-image: 
+      linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
+    background-size: 60px 60px;
+    pointer-events: none;
+  }
+
+  .hero-tag {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 32px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .hero-tag::before {
+    content: '';
+    width: 40px;
+    height: 1px;
+    background: var(--accent);
+  }
+
+  .hero h1 {
+    font-family: 'Instrument Serif', serif;
+    font-size: clamp(52px, 7vw, 96px);
+    line-height: 1.0;
+    max-width: 900px;
+    font-style: italic;
+    margin-bottom: 32px;
+    letter-spacing: -2px;
+  }
+
+  .hero h1 span {
+    font-style: normal;
+    color: var(--accent);
+  }
+
+  .hero-sub {
+    font-size: 18px;
+    color: var(--muted);
+    max-width: 560px;
+    font-weight: 400;
+    margin-bottom: 48px;
+    line-height: 1.6;
+  }
+
+  .hero-meta {
+    display: flex;
+    gap: 32px;
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+  }
+
+  .hero-meta span { color: var(--text); }
+
+  .emoji-big {
+    position: absolute;
+    right: 80px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 180px;
+    opacity: 0.15;
+    filter: grayscale(1);
+    animation: float 6s ease-in-out infinite;
+  }
+
+  @keyframes float {
+    0%, 100% { transform: translateY(-50%) rotate(-3deg); }
+    50% { transform: translateY(-55%) rotate(3deg); }
+  }
+
+  /* LAYOUT */
+  .container {
+    max-width: 800px;
+    margin: 0 auto;
+    padding: 0 40px;
+  }
+
+  .wide {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 0 40px;
+  }
+
+  /* SECTIONS */
+  section {
+    padding: 80px 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .section-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 40px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .section-label::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+    max-width: 200px;
+  }
+
+  h2 {
+    font-family: 'Instrument Serif', serif;
+    font-size: clamp(32px, 4vw, 52px);
+    font-style: italic;
+    line-height: 1.1;
+    letter-spacing: -1px;
+    margin-bottom: 28px;
+  }
+
+  h3 {
+    font-size: 20px;
+    font-weight: 700;
+    margin-bottom: 16px;
+    color: var(--text);
+  }
+
+  p {
+    color: #aaaaaa;
+    font-size: 17px;
+    line-height: 1.8;
+    margin-bottom: 20px;
+  }
+
+  strong { color: var(--text); font-weight: 700; }
+
+  /* HIGHLIGHT BOX */
+  .highlight {
+    border-left: 3px solid var(--accent);
+    padding: 24px 28px;
+    background: rgba(255,61,0,0.05);
+    margin: 32px 0;
+    border-radius: 0 8px 8px 0;
+  }
+
+  .highlight p { margin: 0; font-size: 18px; font-style: italic; color: var(--text); }
+
+  /* CODE */
+  pre {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 24px;
+    overflow-x: auto;
+    margin: 24px 0;
+    position: relative;
+  }
+
+  pre::before {
+    content: attr(data-lang);
+    position: absolute;
+    top: 12px;
+    right: 16px;
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+
+  code {
+    font-family: 'Space Mono', monospace;
+    font-size: 13px;
+    line-height: 1.8;
+    color: #e6edf3;
+  }
+
+  .code-comment { color: #6e7681; }
+  .code-string { color: #a5d6ff; }
+  .code-keyword { color: #ff7b72; }
+  .code-func { color: #d2a8ff; }
+  .code-number { color: #79c0ff; }
+
+  /* ARCHITECTURE DIAGRAM */
+  .arch {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 48px;
+    margin: 40px 0;
+  }
+
+  .arch-flow {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .arch-node {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 24px;
+    text-align: center;
+    min-width: 120px;
+    transition: border-color 0.2s;
+  }
+
+  .arch-node:hover { border-color: var(--accent); }
+
+  .arch-node .icon { font-size: 28px; margin-bottom: 8px; }
+  .arch-node .label { font-family: 'Space Mono', monospace; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; }
+  .arch-node .name { font-size: 13px; font-weight: 700; margin-top: 4px; }
+
+  .arch-arrow {
+    color: var(--accent);
+    font-size: 24px;
+    padding: 0 12px;
+    opacity: 0.7;
+  }
+
+  .arch-node.accent { border-color: var(--accent); background: rgba(255,61,0,0.08); }
+  .arch-node.cyan { border-color: var(--accent3); background: rgba(0,229,255,0.05); }
+  .arch-node.yellow { border-color: var(--accent2); background: rgba(255,204,0,0.05); }
+
+  /* EMBEDDING VISUALIZER */
+  .embed-demo {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 40px;
+    margin: 40px 0;
+  }
+
+  .embed-word {
+    display: inline-block;
+    background: rgba(255,61,0,0.1);
+    border: 1px solid rgba(255,61,0,0.3);
+    padding: 6px 16px;
+    border-radius: 4px;
+    font-family: 'Space Mono', monospace;
+    font-size: 14px;
+    color: var(--accent);
+    margin-right: 8px;
+  }
+
+  .embed-arrow { color: var(--muted); font-size: 20px; margin: 0 16px; }
+
+  .embed-vector {
+    font-family: 'Space Mono', monospace;
+    font-size: 12px;
+    color: var(--accent3);
+    background: var(--code-bg);
+    padding: 12px 16px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    display: inline-block;
+    margin-top: 16px;
+  }
+
+  .embed-label {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 8px;
+    font-family: 'Space Mono', monospace;
+  }
+
+  /* STATS */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    margin: 40px 0;
+  }
+
+  .stat {
+    background: var(--surface);
+    padding: 32px 24px;
+    text-align: center;
+  }
+
+  .stat .num {
+    font-family: 'Instrument Serif', serif;
+    font-size: 48px;
+    font-style: italic;
+    color: var(--accent);
+    line-height: 1;
+    margin-bottom: 8px;
+  }
+
+  .stat .desc {
+    font-size: 13px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    font-family: 'Space Mono', monospace;
+  }
+
+  /* STACK TABLE */
+  .stack {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 32px 0;
+    font-size: 15px;
+  }
+
+  .stack th {
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 12px 16px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .stack td {
+    padding: 14px 16px;
+    border-bottom: 1px solid rgba(255,255,255,0.03);
+    color: #aaa;
+    vertical-align: middle;
+  }
+
+  .stack td:first-child { color: var(--text); font-weight: 600; }
+
+  .badge {
+    display: inline-block;
+    background: rgba(0,229,255,0.1);
+    border: 1px solid rgba(0,229,255,0.2);
+    color: var(--accent3);
+    padding: 3px 10px;
+    border-radius: 4px;
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+  }
+
+  .badge.free { background: rgba(0,200,100,0.1); border-color: rgba(0,200,100,0.2); color: #00c864; }
+
+  /* RAG EXPLAINER */
+  .rag-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    margin: 40px 0;
+  }
+
+  .rag-step {
+    display: flex;
+    gap: 24px;
+    padding: 28px 0;
+    border-bottom: 1px solid var(--border);
+    align-items: flex-start;
+  }
+
+  .rag-step:last-child { border-bottom: none; }
+
+  .rag-num {
+    font-family: 'Instrument Serif', serif;
+    font-size: 64px;
+    font-style: italic;
+    color: rgba(255,61,0,0.15);
+    line-height: 1;
+    min-width: 60px;
+    text-align: center;
+    margin-top: -8px;
+  }
+
+  .rag-content h3 { margin-bottom: 8px; }
+  .rag-content p { margin: 0; font-size: 16px; }
+
+  /* QUOTE */
+  .quote {
+    text-align: center;
+    padding: 80px 40px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .quote blockquote {
+    font-family: 'Instrument Serif', serif;
+    font-size: clamp(28px, 4vw, 48px);
+    font-style: italic;
+    line-height: 1.3;
+    letter-spacing: -1px;
+    max-width: 700px;
+    margin: 0 auto 24px;
+  }
+
+  .quote cite {
+    font-family: 'Space Mono', monospace;
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+  }
+
+  /* FOOTER */
+  footer {
+    padding: 60px 40px;
+    text-align: center;
+  }
+
+  footer p {
+    font-family: 'Space Mono', monospace;
+    font-size: 12px;
+    color: var(--muted);
+    margin: 0;
+  }
+
+  footer a { color: var(--accent); text-decoration: none; }
+
+  /* ANIMATIONS */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(30px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .hero h1, .hero-sub, .hero-tag, .hero-meta {
+    animation: fadeUp 0.8s ease forwards;
+  }
+
+  .hero-tag { animation-delay: 0.1s; opacity: 0; }
+  .hero h1 { animation-delay: 0.2s; opacity: 0; }
+  .hero-sub { animation-delay: 0.4s; opacity: 0; }
+  .hero-meta { animation-delay: 0.6s; opacity: 0; }
+
+  /* SEPARATOR */
+  .sep {
+    width: 60px;
+    height: 3px;
+    background: var(--accent);
+    margin: 32px 0;
+  }
+
+  @media (max-width: 600px) {
+    .hero { padding: 60px 24px; }
+    .container, .wide { padding: 0 24px; }
+    .arch-flow { flex-direction: column; }
+    .arch-arrow { transform: rotate(90deg); }
+    .emoji-big { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- HERO -->
+<div class="hero">
+  <div class="hero-grid"></div>
+  <div class="emoji-big">😠</div>
+  <div class="container">
+    <div class="hero-tag">Caso de Estudio · IA Aplicada · DevLog</div>
+    <h1>Cómo construí un chatbot <span>RAG</span> para mi equipo de monitoreo</h1>
+    <p class="hero-sub">Sin pagar un solo dólar. Con 16GB de RAM gratis, un modelo multilingüe, búsqueda híbrida, y mucha, mucha actitud gruñona.</p>
+    <div class="hero-meta">
+      <div>Autor <span>Luis Herrera</span></div>
+      <div>Stack <span>FastAPI · ChromaDB · Groq · HuggingFace</span></div>
+      <div>Costo mensual <span>$0</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- EL PROBLEMA -->
+<section>
+  <div class="container">
+    <div class="section-label">01 · El Problema</div>
+    <h2>Cada turno, las mismas preguntas de siempre</h2>
+    <p>Trabajo como operador de monitoreo de TI. Mi equipo recibe alertas 24/7 sobre decenas de componentes críticos — sistemas bancarios, integraciones, plataformas cloud, APIs. Cuando algo falla a las 3am, la pregunta es siempre la misma:</p>
+
+    <div class="highlight">
+      <p>"¿Cuál es el impacto de este componente? ¿A quién escalo? ¿Qué consideraciones tengo que saber?"</p>
+    </div>
+
+    <p>La respuesta vivía en una <strong>matriz Excel de 90 hojas</strong> con más de 1,400 componentes documentados. Cada consulta era: abrir el Excel, buscar, filtrar, leer. En turno nocturno, con presión, eso cuesta tiempo real.</p>
+    <p>Necesitaba algo que respondiera al instante, en lenguaje natural, sin importar cómo se formulara la pregunta. Necesitaba a <strong>ElLuchón 😠</strong> — un chatbot gruñón que conociera cada componente mejor que nadie.</p>
+  </div>
+</section>
+
+<!-- QUÉ ES RAG -->
+<section>
+  <div class="container">
+    <div class="section-label">02 · La Técnica</div>
+    <h2>¿Qué diablos es RAG?</h2>
+    <p>RAG significa <strong>Retrieval-Augmented Generation</strong>. Es la técnica más poderosa para construir chatbots que hablan sobre <em>tu</em> información específica — no sobre el conocimiento general del modelo.</p>
+    <p>La idea es simple: en lugar de pedirle al LLM que "recuerde" tus datos (lo cual es imposible, no los vio en entrenamiento), primero <strong>buscas los documentos relevantes</strong>, y luego se los pasas al LLM como contexto para que genere la respuesta.</p>
+
+    <div class="rag-steps">
+      <div class="rag-step">
+        <div class="rag-num">1</div>
+        <div class="rag-content">
+          <h3>El usuario pregunta</h3>
+          <p>El operador escribe: <em>"dime el impacto de HELIX"</em>. Texto libre, sin sintaxis especial.</p>
+        </div>
+      </div>
+      <div class="rag-step">
+        <div class="rag-num">2</div>
+        <div class="rag-content">
+          <h3>Búsqueda híbrida en la base vectorial</h3>
+          <p>El sistema extrae términos técnicos de la pregunta y busca en ChromaDB usando dos estrategias simultáneas: coincidencia exacta de texto (para nombres de componentes) y similitud semántica (para preguntas en lenguaje natural).</p>
+        </div>
+      </div>
+      <div class="rag-step">
+        <div class="rag-num">3</div>
+        <div class="rag-content">
+          <h3>Contexto → LLM</h3>
+          <p>Los documentos más relevantes se envían como contexto al modelo de lenguaje (Llama 3.3 70B vía Groq). El LLM responde basándose en esos datos reales, no en alucinaciones.</p>
+        </div>
+      </div>
+      <div class="rag-step">
+        <div class="rag-num">4</div>
+        <div class="rag-content">
+          <h3>Respuesta con personalidad</h3>
+          <p>ElLuchón responde con toda la información relevante — impacto, escalamiento, criticidad — con actitud gruñona incluida. 😠</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- EMBEDDINGS -->
+<section>
+  <div class="container">
+    <div class="section-label">03 · La Magia</div>
+    <h2>Cómo el texto se convierte en matemática</h2>
+    <p>El corazón del sistema son los <strong>embeddings</strong>. Un embedding es la transformación de texto en un vector de números — una lista de ~470 valores decimales que capturan el <em>significado</em> del texto en un espacio matemático multidimensional.</p>
+
+    <div class="embed-demo">
+      <div style="margin-bottom: 20px;">
+        <span class="embed-word">SRV-PAGOS</span>
+        <span class="embed-arrow">→</span>
+        <span style="color: var(--muted); font-size: 14px; font-family: 'Space Mono', monospace;">paraphrase-multilingual-MiniLM-L12-v2</span>
+        <span class="embed-arrow">→</span>
+      </div>
+      <div class="embed-vector">[0.2341, -0.1182, 0.8734, 0.0421, -0.5567, 0.3312, ... 470 valores]</div>
+      <div class="embed-label">// Vector de 470 dimensiones en espacio semántico</div>
+    </div>
+
+    <p>La propiedad clave: <strong>textos con significado similar tienen vectores cercanos</strong> en ese espacio, aunque usen palabras completamente distintas. Así, "no puedo acceder al sistema" y "error de autenticación" quedan cerca en el espacio vectorial, aunque no compartan ninguna palabra.</p>
+    <p>Usé el modelo <strong>paraphrase-multilingual-MiniLM-L12-v2</strong> de HuggingFace — optimizado para 50+ idiomas, entrenado específicamente para detectar paráfrasis y reformulaciones. Perfecto para un equipo que pregunta en español coloquial sobre nombres técnicos.</p>
+
+    <pre data-lang="python"><code><span class="code-comment"># Cada componente del Excel se convierte en un documento de texto:</span>
+texto = <span class="code-string">"""[Módulo: PAGOS] Componente: SRV-PAGOS-CORE
+Impacto: Transacciones bloqueadas, usuarios sin servicio
+Escalamiento: Equipo de Infraestructura - Nivel 2
+Criticidad: ALTA"""</span>
+
+<span class="code-comment"># Ese texto se vectoriza con el modelo:</span>
+modelo = <span class="code-func">SentenceTransformer</span>(<span class="code-string">'paraphrase-multilingual-MiniLM-L12-v2'</span>)
+vector = modelo.<span class="code-func">encode</span>(texto)  <span class="code-comment"># → array de 470 números</span>
+
+<span class="code-comment"># Y se guarda en ChromaDB para búsqueda por coseno:</span>
+coleccion.<span class="code-func">add</span>(
+    ids=[<span class="code-string">"doc_42"</span>],
+    embeddings=[vector.tolist()],
+    documents=[texto],
+    metadatas=[{<span class="code-string">"hoja"</span>: <span class="code-string">"PAGOS"</span>, <span class="code-string">"criticidad"</span>: <span class="code-string">"ALTA"</span>}]
+)</code></pre>
+
+    <p>1,400+ componentes vectorizados. Cada consulta se compara contra todos en milisegundos.</p>
+  </div>
+</section>
+
+<!-- BÚSQUEDA HÍBRIDA -->
+<section>
+  <div class="container">
+    <div class="section-label">04 · El Detalle que Marca la Diferencia</div>
+    <h2>Por qué la búsqueda semántica sola no alcanza</h2>
+    <p>Los nombres de componentes en monitoreo de TI son bestias raras: <code style="background:var(--code-bg);padding:2px 8px;border-radius:4px;font-family:'Space Mono',monospace;font-size:13px;color:var(--accent3)">srv-auth-enterprise</code>, <code style="background:var(--code-bg);padding:2px 8px;border-radius:4px;font-family:'Space Mono',monospace;font-size:13px;color:var(--accent3)">INTEGRACION_SERVICIO_BIOMETRICO_CMD</code>. No tienen "significado" semántico — son identificadores arbitrarios.</p>
+    <p>Un modelo de embeddings no sabe que <em>SRV-PAGOS</em> y <em>SRV-PAGOS-CORE</em> están relacionados. Implementé <strong>búsqueda híbrida</strong>:</p>
+
+    <div class="arch">
+      <div class="arch-flow">
+        <div class="arch-node">
+          <div class="icon">💬</div>
+          <div class="label">Pregunta</div>
+          <div class="name">Texto libre</div>
+        </div>
+        <div class="arch-arrow">→</div>
+        <div class="arch-node accent">
+          <div class="icon">🎯</div>
+          <div class="label">Exacto</div>
+          <div class="name">Substring match</div>
+        </div>
+        <div class="arch-arrow">+</div>
+        <div class="arch-node cyan">
+          <div class="icon">🧠</div>
+          <div class="label">Semántico</div>
+          <div class="name">Cosine similarity</div>
+        </div>
+        <div class="arch-arrow">→</div>
+        <div class="arch-node yellow">
+          <div class="icon">📋</div>
+          <div class="label">Resultado</div>
+          <div class="name">Top 5 docs</div>
+        </div>
+      </div>
+    </div>
+
+    <p><strong>Búsqueda exacta:</strong> extrae términos técnicos de la pregunta (palabras con guión, mayúsculas, números, >6 chars) y hace substring matching sobre todos los documentos. Así <code style="background:var(--code-bg);padding:2px 8px;border-radius:4px;font-family:'Space Mono',monospace;font-size:13px;color:var(--accent3)">srv-auth-ent</code> encuentra <code style="background:var(--code-bg);padding:2px 8px;border-radius:4px;font-family:'Space Mono',monospace;font-size:13px;color:var(--accent3)">srv-auth-enterprise</code>.</p>
+    <p><strong>Búsqueda semántica:</strong> vectoriza la pregunta y busca los documentos más similares por distancia coseno. Captura preguntas en lenguaje natural que no mencionan el nombre exacto del componente.</p>
+    <p>Los exactos tienen prioridad. Los semánticos completan el contexto. El LLM recibe los mejores 5 documentos más relevantes.</p>
+  </div>
+</section>
+
+<!-- STATS -->
+<section>
+  <div class="wide">
+    <div class="container">
+      <div class="section-label">05 · Los Números</div>
+      <h2>Lo que se construyó</h2>
+    </div>
+    <div class="stats">
+      <div class="stat">
+        <div class="num">90</div>
+        <div class="desc">Hojas del Excel procesadas</div>
+      </div>
+      <div class="stat">
+        <div class="num">1,400<span style="font-size:32px">+</span></div>
+        <div class="desc">Documentos vectorizados</div>
+      </div>
+      <div class="stat">
+        <div class="num">470</div>
+        <div class="desc">Dimensiones por embedding</div>
+      </div>
+      <div class="stat">
+        <div class="num">70B</div>
+        <div class="desc">Parámetros del LLM (Llama)</div>
+      </div>
+      <div class="stat">
+        <div class="num">$0</div>
+        <div class="desc">Costo mensual total</div>
+      </div>
+      <div class="stat">
+        <div class="num">16GB</div>
+        <div class="desc">RAM en HF Spaces (gratis)</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- STACK -->
+<section>
+  <div class="container">
+    <div class="section-label">06 · El Stack</div>
+    <h2>Cada pieza y por qué</h2>
+
+    <table class="stack">
+      <tr>
+        <th>Componente</th>
+        <th>Tecnología</th>
+        <th>Por qué</th>
+        <th>Costo</th>
+      </tr>
+      <tr>
+        <td>Backend API</td>
+        <td>FastAPI + Python 3.11</td>
+        <td>Async, tipado, documentación automática</td>
+        <td><span class="badge free">Gratis</span></td>
+      </tr>
+      <tr>
+        <td>LLM</td>
+        <td>Groq — Llama 3.3 70B</td>
+        <td>70B params gratis, 14,400 req/día, velocidad increíble</td>
+        <td><span class="badge free">Gratis</span></td>
+      </tr>
+      <tr>
+        <td>Embeddings</td>
+        <td>paraphrase-multilingual-MiniLM-L12-v2</td>
+        <td>50+ idiomas, optimizado para paráfrasis, ~470MB</td>
+        <td><span class="badge free">Gratis</span></td>
+      </tr>
+      <tr>
+        <td>Base vectorial</td>
+        <td>ChromaDB (HNSW)</td>
+        <td>Embebida, sin servidor separado, búsqueda coseno nativa</td>
+        <td><span class="badge free">Gratis</span></td>
+      </tr>
+      <tr>
+        <td>Deploy backend</td>
+        <td>HuggingFace Spaces (Docker)</td>
+        <td>16GB RAM gratis, no se duerme, diseñado para ML</td>
+        <td><span class="badge free">Gratis</span></td>
+      </tr>
+      <tr>
+        <td>Frontend</td>
+        <td>React + Vite + Tailwind</td>
+        <td>Widget embebido en página de herramientas del equipo</td>
+        <td><span class="badge free">Gratis (Netlify)</span></td>
+      </tr>
+    </table>
+  </div>
+</section>
+
+<!-- ARQUITECTURA -->
+<section>
+  <div class="container">
+    <div class="section-label">07 · Arquitectura</div>
+    <h2>Cómo fluye una consulta</h2>
+
+    <pre data-lang="flujo"><code>Usuario escribe: <span class="code-string">"impacto del servicio de pagos"</span>
+       │
+       ▼
+ElLuchon.jsx (React/Netlify)
+  POST /chat → https://mi-chatbot-api.hf.space
+       │
+       ▼
+api.py (FastAPI / HuggingFace Spaces)
+       │
+       ├── buscar.py
+       │     ├── extraer_terminos_tecnicos(<span class="code-string">"pagos"</span>)
+       │     ├── buscar_por_terminos() → substring en ChromaDB
+       │     └── buscar_semantico() → coseno en ChromaDB
+       │
+       └── chat.py
+             ├── construir_contexto(resultados)
+             ├── Groq API ← prompt + contexto + historial
+             └── <span class="code-string">"😠 El servicio de pagos tiene impacto en..."</span>
+       │
+       ▼
+Respuesta en el widget del operador</code></pre>
+  </div>
+</section>
+
+<!-- QUOTE -->
+<div class="quote">
+  <div class="container">
+    <blockquote>"No reemplazé al programador. Multipliqué su velocidad."</blockquote>
+    <cite>Lo que me enseñó este proyecto sobre IA como herramienta</cite>
+  </div>
+</div>
+
+<!-- LECCIONES -->
+<section>
+  <div class="container">
+    <div class="section-label">08 · Lo que Aprendí</div>
+    <h2>Las lecciones reales del camino</h2>
+
+    <div style="display:flex;flex-direction:column;gap:32px;margin-top:16px;">
+      <div>
+        <h3>🧠 RAG > Fine-tuning para casos de uso específicos</h3>
+        <p>Fine-tuning un modelo es caro, lento y complejo. RAG con tu propia base de datos es inmediato, actualizable, y totalmente transparente sobre de dónde vienen las respuestas.</p>
+      </div>
+      <div>
+        <h3>🎯 La búsqueda híbrida es indispensable en monitoreo</h3>
+        <p>Los nombres técnicos de componentes son opacos para los embeddings. Sin el substring matching, la mitad de las consultas fallarían. La búsqueda semántica sola no es suficiente cuando los datos son muy técnicos y específicos del dominio.</p>
+      </div>
+      <div>
+        <h3>☁️ HuggingFace Spaces resuelve el problema de RAM</h3>
+        <p>Render free tiene 512MB — no alcanza para modelos de embeddings serios. HF Spaces da 16GB gratis y está diseñado exactamente para esto. El modelo de 470MB carga sin drama.</p>
+      </div>
+      <div>
+        <h3>🔄 El pipeline ETL importa tanto como el modelo</h3>
+        <p>El Excel tenía los encabezados en filas variables por hoja. Detectar dinámicamente la fila de encabezado fue la diferencia entre 4 hojas vectorizadas y 90. La calidad del pipeline determina la calidad de las respuestas.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- CTA -->
+<section style="border-bottom:none;">
+  <div class="container" style="text-align:center;">
+    <div class="section-label" style="justify-content:center;">09 · El Resultado</div>
+    <h2>ElLuchón está en producción 😠</h2>
+    <p style="max-width:500px;margin:0 auto 40px;">El equipo ya lo usa. Las consultas nocturnas sobre componentes toman segundos, no minutos. Todo con $0 de costo mensual y tecnología de punta.</p>
+
+    <div class="stats" style="max-width:500px;margin:0 auto;">
+      <div class="stat">
+        <div class="num" style="font-size:32px;">24/7</div>
+        <div class="desc">Disponible</div>
+      </div>
+      <div class="stat">
+        <div class="num" style="font-size:32px;">&lt;2s</div>
+        <div class="desc">Tiempo de respuesta</div>
+      </div>
+      <div class="stat">
+        <div class="num" style="font-size:32px;">$0</div>
+        <div class="desc">Costo</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <p>Construido por <a href="https://github.com/l6a6h6l">Luis Herrera</a> · Stack: FastAPI · ChromaDB · Groq · HuggingFace Spaces · React</p>
+</footer>
+
+</body>
+</html>
